@@ -111,6 +111,7 @@ const RELATORIO_WORK_ORDER_DETALHES_INCLUDE = {
     orderBy: { createdAt: 'asc' as const },
   },
   evidences: {
+    where: { file: { deletedAt: null } },
     select: {
       description: true,
       createdAt: true,

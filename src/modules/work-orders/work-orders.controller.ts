@@ -8,6 +8,7 @@ import {
   Post,
   Query,
   Delete,
+  UploadedFile,
   UploadedFiles,
   UseGuards,
   UseInterceptors,
@@ -15,7 +16,7 @@ import {
   ParseFilePipe,
   BadRequestException,
 } from '@nestjs/common';
-import { FilesInterceptor } from '@nestjs/platform-express';
+import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { Roles } from '@prisma/client';
 import { AuthGuard } from 'src/shared/auth/guards/auth.guard';
 import { RoleByMethodGuard } from 'src/shared/auth/guards/role-by-method.guard';
@@ -227,5 +228,39 @@ export class WorkOrdersController extends UniversalController<
       throw new BadRequestException('Envie ao menos um arquivo.');
     }
     return this.service.adicionarEvidencia(id, files, description);
+  }
+
+  @Patch(':id/evidences/:evidenceId')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: EVIDENCE_MAX_FILE_BYTES },
+    }),
+  )
+  @UsePipes()
+  async substituirEvidencia(
+    @Param('id') id: string,
+    @Param('evidenceId') evidenceId: string,
+    @UploadedFile(
+      new ParseFilePipe({
+        validators: [
+          new MaxFileSizeValidator({ maxSize: EVIDENCE_MAX_FILE_BYTES }),
+        ],
+        fileIsRequired: true,
+      }),
+    )
+    file: any,
+  ) {
+    return this.service.substituirEvidencia(id, evidenceId, file);
+  }
+
+  @Delete(':id/evidences/:evidenceId')
+  @RoleByMethod({
+    DELETE: [Roles.SYSTEM_ADMIN, Roles.ADMIN, Roles.FIELD_TEAM, Roles.C2C],
+  })
+  async removerEvidencia(
+    @Param('id') id: string,
+    @Param('evidenceId') evidenceId: string,
+  ) {
+    return this.service.removerEvidencia(id, evidenceId);
   }
 }
