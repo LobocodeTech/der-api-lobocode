@@ -6,19 +6,32 @@ const ATUAL = {
   companyId: 'empresa-1',
   fileName: 'companies/empresa-1/111-antigo.jpg',
 };
-const ARQUIVO = { originalname: 'novo.png', buffer: Buffer.from('x'), size: 1, mimetype: 'image/png' };
+const ARQUIVO = {
+  originalname: 'novo.png',
+  buffer: Buffer.from('x'),
+  size: 1,
+  mimetype: 'image/png',
+};
 
-const construir = (opts: { updateFalha?: boolean; removeFalha?: boolean } = {}) => {
+const construir = (
+  opts: { updateFalha?: boolean; removeFalha?: boolean } = {},
+) => {
   const putObject = jest.fn<any>().mockResolvedValue(undefined);
-  const removeObject = jest.fn<any>().mockImplementation(async (_b: string, path: string) => {
-    if (opts.removeFalha && path === ATUAL.fileName) throw new Error('minio fora');
-  });
+  const removeObject = jest
+    .fn<any>()
+    .mockImplementation(async (_b: string, path: string) => {
+      if (opts.removeFalha && path === ATUAL.fileName)
+        throw new Error('minio fora');
+    });
   const update = jest.fn<any>().mockImplementation(async ({ data }: any) => {
     if (opts.updateFalha) throw new Error('banco fora');
     return { id: 'file-1', ...data };
   });
 
-  const service = Object.create(FilesService.prototype) as Record<string, unknown>;
+  const service = Object.create(FilesService.prototype) as Record<
+    string,
+    unknown
+  >;
   Object.assign(service, {
     bucketName: 'der',
     publicMinioBaseUrl: 'http://minio',
@@ -27,13 +40,17 @@ const construir = (opts: { updateFalha?: boolean; removeFalha?: boolean } = {}) 
     logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn() },
     getFileById: jest.fn<any>().mockResolvedValue(ATUAL),
   });
-  const replaceFile = (FilesService.prototype as any).replaceFile.bind(service) as (
-    id: string,
-    file: unknown,
-    uploadedBy?: string,
-  ) => Promise<any>;
+  const replaceFile = (FilesService.prototype as any).replaceFile.bind(
+    service,
+  ) as (id: string, file: unknown, uploadedBy?: string) => Promise<any>;
 
-  return { replaceFile, putObject, removeObject, update, logger: service.logger as any };
+  return {
+    replaceFile,
+    putObject,
+    removeObject,
+    update,
+    logger: service.logger as any,
+  };
 };
 
 describe('FilesService.replaceFile', () => {
@@ -62,7 +79,9 @@ describe('FilesService.replaceFile', () => {
   it('se o banco falhar, apaga o objeto novo e mantém o antigo', async () => {
     const ctx = construir({ updateFalha: true });
 
-    await expect(ctx.replaceFile('file-1', ARQUIVO)).rejects.toThrow('banco fora');
+    await expect(ctx.replaceFile('file-1', ARQUIVO)).rejects.toThrow(
+      'banco fora',
+    );
 
     const novoPath = ctx.putObject.mock.calls[0][1];
     expect(ctx.removeObject).toHaveBeenCalledWith('der', novoPath);
