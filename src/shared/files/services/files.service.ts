@@ -296,6 +296,65 @@ export class FilesService {
     }
   }
 
+  /**
+   * Substitui o conteúdo de um File: grava o objeto novo no MinIO, atualiza o
+   * mesmo registro e apaga o objeto antigo. O id do File não muda.
+   * O objeto novo ganha outro nome para a URL antiga não servir cache do arquivo anterior.
+   */
+  async replaceFile(
+    id: string,
+    file: any,
+    uploadedBy?: string,
+  ): Promise<FileInfo> {
+    const atual = await this.getFileById(id);
+    const originalName = decodificarNomeArquivoMultipart(
+      String(file.originalname ?? 'arquivo'),
+    );
+    const folder = atual.companyId ? `companies/${atual.companyId}` : 'public';
+    const fullPath = `${folder}/${Date.now()}-${originalName}`;
+
+    await this.minioClient.putObject(
+      this.bucketName,
+      fullPath,
+      file.buffer,
+      file.size,
+      { 'Content-Type': file.mimetype },
+    );
+
+    let atualizado: FileInfo;
+    try {
+      atualizado = await this.prisma.file.update({
+        where: { id },
+        data: {
+          originalName,
+          fileName: fullPath,
+          size: file.size,
+          mimeType: file.mimetype,
+          url: `${this.publicMinioBaseUrl}/${this.bucketName}/${fullPath}`,
+          ...(uploadedBy ? { uploadedBy } : {}),
+        },
+      });
+    } catch (error) {
+      // Banco falhou: tira o objeto novo para não deixar lixo no bucket.
+      await this.minioClient
+        .removeObject(this.bucketName, fullPath)
+        .catch(() => undefined);
+      throw error;
+    }
+
+    try {
+      await this.minioClient.removeObject(this.bucketName, atual.fileName);
+    } catch (error) {
+      // O registro já aponta para o novo; o antigo só fica órfão no bucket.
+      this.logger.warn(
+        `Não foi possível remover o objeto antigo ${atual.fileName}: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
+    }
+
+    this.logger.log(`Arquivo substituído: ${id}`);
+    return atualizado;
+  }
+
   async getAllFiles(
     page = 1,
     limit = 20,

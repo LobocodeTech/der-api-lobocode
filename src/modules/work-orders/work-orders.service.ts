@@ -163,6 +163,7 @@ export class WorkOrdersService extends UniversalService<
         orderBy: { createdAt: 'desc' },
       },
       evidences: {
+        where: { file: { deletedAt: null } },
         include: {
           file: {
             select: {
@@ -294,7 +295,7 @@ export class WorkOrdersService extends UniversalService<
         select: {
           checklistItems: true,
           comments: true,
-          evidences: true,
+          evidences: { where: { file: { deletedAt: null } } },
         },
       },
       checklistItems: {
@@ -1814,6 +1815,62 @@ export class WorkOrdersService extends UniversalService<
       lista.length === 1
         ? `Evidência adicionada: ${nomes[0]}.`
         : `Evidências adicionadas (${lista.length}): ${nomes.join(', ')}.`,
+    );
+
+    return this.buscarDetalhesPorId(ordem.id);
+  }
+
+  private async buscarEvidenciaAtiva(workOrderId: string, evidenceId: string) {
+    const evidencia = await this.prisma.workOrderEvidence.findFirst({
+      where: {
+        id: evidenceId,
+        workOrderId,
+        file: { deletedAt: null },
+      },
+      include: { file: { select: { id: true, originalName: true } } },
+    });
+    if (!evidencia) {
+      throw new NotFoundException('Evidência não encontrada.');
+    }
+    return evidencia;
+  }
+
+  /** Troca o conteúdo do arquivo da evidência no MinIO; o antigo é apagado. */
+  async substituirEvidencia(id: string, evidenceId: string, file: any) {
+    if (!file || !(file.buffer?.length || file.size)) {
+      throw new BadRequestException('Envie um arquivo.');
+    }
+    const ordem = await this.buscarOrdemPorId(id);
+    const evidencia = await this.buscarEvidenciaAtiva(ordem.id, evidenceId);
+    const usuario = this.obterUsuarioLogado();
+
+    const novoArquivo = await this.filesService.replaceFile(
+      evidencia.file.id,
+      file,
+      usuario?.id,
+    );
+
+    await this.registrarComentarioAutomatico(
+      ordem.id,
+      `Evidência substituída: ${evidencia.file.originalName} → ${novoArquivo.originalName}.`,
+    );
+
+    return this.buscarDetalhesPorId(ordem.id);
+  }
+
+  /** Exclusão lógica: marca o arquivo com deletedAt e ele some da OS. */
+  async removerEvidencia(id: string, evidenceId: string) {
+    const ordem = await this.buscarOrdemPorId(id);
+    const evidencia = await this.buscarEvidenciaAtiva(ordem.id, evidenceId);
+
+    await this.prisma.file.update({
+      where: { id: evidencia.file.id },
+      data: { deletedAt: new Date() },
+    });
+
+    await this.registrarComentarioAutomatico(
+      ordem.id,
+      `Evidência excluída: ${evidencia.file.originalName}.`,
     );
 
     return this.buscarDetalhesPorId(ordem.id);
