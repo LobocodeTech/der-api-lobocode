@@ -3,9 +3,16 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { WorkOrdersService } from './work-orders.service';
 
 type Proto = {
-  substituirEvidencia(id: string, evidenceId: string, file: unknown): Promise<unknown>;
+  substituirEvidencia(
+    id: string,
+    evidenceId: string,
+    file: unknown,
+  ): Promise<unknown>;
   removerEvidencia(id: string, evidenceId: string): Promise<unknown>;
-  buscarEvidenciaAtiva(workOrderId: string, evidenceId: string): Promise<unknown>;
+  buscarEvidenciaAtiva(
+    workOrderId: string,
+    evidenceId: string,
+  ): Promise<unknown>;
 };
 const proto = WorkOrdersService.prototype as unknown as Proto;
 
@@ -16,12 +23,19 @@ const EVIDENCIA = {
   description: 'Foto do poste',
   file: { id: 'file-1', originalName: 'antigo.jpg' },
 };
-const ARQUIVO = { originalname: 'novo.png', buffer: Buffer.from('x'), size: 1, mimetype: 'image/png' };
+const ARQUIVO = {
+  originalname: 'novo.png',
+  buffer: Buffer.from('x'),
+  size: 1,
+  mimetype: 'image/png',
+};
 
 const construir = (evidencia: typeof EVIDENCIA | null = EVIDENCIA) => {
   const findFirst = jest.fn<any>().mockResolvedValue(evidencia);
   const fileUpdate = jest.fn<any>().mockResolvedValue({});
-  const replaceFile = jest.fn<any>().mockResolvedValue({ id: 'file-1', originalName: 'novo.png' });
+  const replaceFile = jest
+    .fn<any>()
+    .mockResolvedValue({ id: 'file-1', originalName: 'novo.png' });
   const comentario = jest.fn<any>().mockResolvedValue(undefined);
   const detalhes = jest.fn<any>().mockResolvedValue({ id: 'os-1' });
 
@@ -45,7 +59,12 @@ describe('WorkOrdersService - substituir evidência', () => {
   });
 
   it('troca o conteúdo do mesmo File e devolve os detalhes da OS', async () => {
-    const resultado = await proto.substituirEvidencia.call(ctx.service, 'os-1', 'ev-1', ARQUIVO);
+    const resultado = await proto.substituirEvidencia.call(
+      ctx.service,
+      'os-1',
+      'ev-1',
+      ARQUIVO,
+    );
 
     expect(ctx.replaceFile).toHaveBeenCalledWith('file-1', ARQUIVO, 'user-1');
     expect(ctx.fileUpdate).not.toHaveBeenCalled();
@@ -86,14 +105,21 @@ describe('WorkOrdersService - excluir evidência', () => {
   it('marca o arquivo com deletedAt (soft delete) e registra na atividade', async () => {
     const ctx = construir();
 
-    const resultado = await proto.removerEvidencia.call(ctx.service, 'os-1', 'ev-1');
+    const resultado = await proto.removerEvidencia.call(
+      ctx.service,
+      'os-1',
+      'ev-1',
+    );
 
     expect(ctx.fileUpdate).toHaveBeenCalledWith({
       where: { id: 'file-1' },
       data: { deletedAt: expect.any(Date) },
     });
     expect(ctx.replaceFile).not.toHaveBeenCalled();
-    expect(ctx.comentario).toHaveBeenCalledWith('os-1', 'Evidência excluída: antigo.jpg.');
+    expect(ctx.comentario).toHaveBeenCalledWith(
+      'os-1',
+      'Evidência excluída: antigo.jpg.',
+    );
     expect(resultado).toEqual({ id: 'os-1' });
   });
 
